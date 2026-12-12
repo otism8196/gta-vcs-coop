@@ -25,7 +25,7 @@ namespace vcs::coop
     constexpr uint32_t kPad0 = 0x005147A8u;            // CPad 0; +0x96 s16 DisablePlayerControls (12a)
     constexpr uint32_t kUserPause = 0x004CD2ACu;       // CTimer::m_UserPause (game-internals 4): the pause menu's pause;
                                                        // the co-op clears it - the world runs while the menu is up
-    constexpr uint32_t kWantedGlobal = 0x004CD118u;     // the wanted level (game-internals.md 716)
+    constexpr uint32_t kWantedGlobal = 0x004CD118u;    // the wanted level 0..6 (game-internals 716: set from the player's zone)
     constexpr uint32_t kStreaming = 0x00489FF8u;       // -> CStreaming; +200 -> per-model info (0x18, +0xC: 1 loaded)
     constexpr uint32_t kOpcodeTable = 0x004BEAF0u;     // 1381 entries of 8: {s16, u16, u32 handler} (11b)
     constexpr uint32_t kOpcodeCount = 1381;
@@ -46,6 +46,7 @@ namespace vcs::coop
     constexpr uint32_t kPedHealth = 0x4E4u;       // float, 100 full
     constexpr uint32_t kPedVehicle = 0x480u;      // the vehicle it is in, 0 on foot
     constexpr uint32_t kPedWeapons = 0x578u;      // 10 slots of 0x1C: type, state (1 firing), clip, total
+    constexpr uint32_t kPedWeaponSlot = 0x789u;    // s8: the slot in hand right now (0 the fists: game-internals 12c)
     constexpr uint32_t kPedStatePrev = 0x8A4u;    // the other copy of the ped state (game-internals.md 12)
     constexpr uint32_t kPedState = 0x8C4u;        // 1 on foot, 0x37 driving, 0x39 / 0x3A dying / dead
     constexpr uint32_t kCarHealth = 0x278u;       // float, 1000 new

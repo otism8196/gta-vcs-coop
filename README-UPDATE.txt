@@ -1,50 +1,52 @@
-Update 11: Network Synchronization Fixes
-========================================
+VCS co-op - UPDATE 12   (co-op code version 12, protocol 4, source 0.3.12)
+===========================================================================
+Cumulative: everything since the first version is in here. Extract over your VCS-Coop folder, overwrite everything,
+start the game's launcher and press "Update the build". BOTH players need this update (protocol 4: an older build
+is refused at the join, on purpose).
 
-This update fixes critical network synchronization bugs that affected co-op gameplay.
+New in update 12 - each player's own things are theirs now
+---------------------------------------------------------
+  The log's banner is itself again: it names the build that wrote it (co-op code version 12 = this update,
+  protocol 4), the source fingerprint covers only the sources, and the new systems log what they do - a log
+  from either player says which build ran and what it decided. (Update 11's tree carried a version that said
+  "code version 10" while calling itself 0.3.11, and two stray files in src/coop that the fingerprint counted.)
 
-Changes
---------
+  YOUR HEALTH IS YOURS. Update 10 wrote the host's view over the guest's health every frame - so a pickup, a
+  hospital or an ambulance heal never stayed, and a wound the guest took on its own never stuck either (update
+  11's one-way fix of that made the guest immortal instead). Now: the guest's health is its own, the host's copy
+  of the guest follows the guest's reports (up and down), and a copy the host's world killed on its own - while
+  the guest lives - stands back up. Pickups, hospitals and ambulances heal; deaths respawn after a 2 s pause.
 
-- **Host takes damage from guest shots** (Fixed: applyShot now processes host's ped)
-  Previously, when the guest shot at the host, the host's ped was skipped in applyShot, 
-  preventing damage. Now the host takes damage correctly.
+  BULLETS TRAVEL BOTH WAYS. The host's own player is no longer skipped by the guest's shots (the host takes
+  damage now), and the host's shots reach the guest as events - the guest takes damage too. Seated traffic is
+  skipped by the ray (its matrix belongs to its car); a driving player is found by their car.
 
-- **Guest healing via hospital/ambulance works** (Fixed: apply guest's local healing to host's copy)
-  Previously, the host's snapshots overrode the guest's local health, preventing healing.
-  Now when the guest heals locally (hospital/ambulance), it propagates to the host's copy.
+  THE GUN IN HAND, NOT THE ONE YOU OWN. The old report was the last weapon in your slots - merely owning a gun
+  made the other player's copy of you hold one for ever. The report is the CURRENT slot's weapon (0 with the
+  fists out): the copy draws and holsters with you.
 
-- **Guest's gun visible to host** (Fixed: sync weapon to guest puppet)
-  Previously, the guest's weapon wasn't applied to their puppet ped on the host side.
-  Now the guest's equipped weapon is visible to the host.
+  NO MORE SELF-DRIVING GHOST CARS. Seated peds ride their car's record now, linked to it: the other side seats
+  the driver in the car (and the passenger), instead of an empty car gliding down the street. A ped whose car
+  is beyond the snapshot's budget is not sent at all.
 
-- **Wanted level affects guest and cops attack** (Fixed: sync wanted level, allow cop spawn)
-  Previously, the guest's wanted level wasn't synced, and cops wouldn't attack them.
-  Now the wanted level is synced, and cops will attack the guest when they have a wanted level.
+  WANTED LEVEL WORKS ON THE GUEST. Its own crimes raise its own stars (nothing stamps them down), the host's
+  level raises the guest's share to it while either is wanted - and while either is, the guest's spawners open:
+  cops and traffic spawn around the guest, and the cops attack it. The host's own stars stay the host's own.
 
-Technical Details
-------------------
+  A CAR'S HEALTH IS ONE NUMBER ON BOTH SCREENS. The snapshot's car records carry it; the car the GUEST drives
+  is the driver's to report and the host's copy follows - so the collisions only one world has (the base's
+  gates, which the other side cannot see by design) stop denting a car twice, and a crash on either screen
+  shows on both. The gates themselves are unchanged, as intended.
 
-- Added `wantedLevel` field to PlayerState protocol and sync between players
-- Modified `applyShot` to not skip host's ped when guest shoots
-- Enhanced `sendSnapshot` to apply guest's local healing to host's copy
-- Added weapon setting to `updateRemotePlayer` for guest puppet
-- Updated `visitorMode` to sync wanted level and allow ped spawning when wanted > 0
-
-Both players need this update for the fixes to work.
-
-Installation
-------------
-
-1. Extract this zip over your existing VCS-Coop folder
-2. Run "Update the build" in the launcher
-3. Launch the game
-
-The launcher will rebuild the game from the updated source code.
-
-Known Issues
-------------
-
-- Pickups, ghost vehicles, and gate/collision sync remain unchanged due to complexity
-- Testing was limited due to lack of PS2 recomp toolchain
-- Risk of regressions in complex network sync system without testing
+Please test, then send "Co-op report" from BOTH players
+------------------------------------------------------
+  1. Guest collects a health pickup, gets hurt, heals again (pickup / hospital / ambulance): the health STAYS.
+     Guest dies (host shoots it, or the cops do): 2 s pause, respawn beside the host.
+  2. Shoot each other: each player's health drops on BOTH screens (the log says "hit us" / "hit a ped").
+  3. Draw and holster a gun: the other player's copy of you draws and holsters with you - nobody holds a
+     phantom weapon any more.
+  4. Watch the host's traffic: every moving car has its driver in it. Nobody stands in the road where a
+     car left.
+  5. Raise stars (either player): the guest's spawners open, cops attack the guest; clear them: quiet again.
+  6. Drive through the base's gates on the guest (host sees the car hit them): the car's damage shows the
+     same on both screens afterwards.

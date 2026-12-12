@@ -135,7 +135,9 @@ namespace vcs::coop
         uint8_t area = 0;    // CGame::currArea of the sender: 0 outdoors, 2 the Fort Baxter barracks ... (an interior is
                              // a different world: a guest shown at an interior's coordinates in the outdoor one is
                              // "inside a texture")
-        uint8_t wantedLevel = 0; // the sender's wanted level: 0..6 (game-internals.md 716: 0x4CD118)
+        uint8_t wantedLevel = 0; // the sender's wanted level 0..6 (game-internals.md 716: the global at 0x4CD118)
+        uint16_t carHealth = 0; // the health of the vehicle the sender DRIVES (1000 new), 0 when not driving / unknown:
+                                // the driver's side owns the car they drive - its dents are theirs to report (update 12)
     };
 
     inline void encode(std::vector<uint8_t> &out, const PlayerState &s)
@@ -157,6 +159,7 @@ namespace vcs::coop
         w.u32(s.sentMs);
         w.u8(s.area);
         w.u8(s.wantedLevel);
+        w.u16(s.carHealth);
     }
 
     // `r` is positioned after the AppMsg byte.
@@ -177,6 +180,7 @@ namespace vcs::coop
         s.sentMs = r.u32();
         s.area = r.u8();
         s.wantedLevel = r.u8();
+        s.carHealth = r.u16();
         return r.ok();
     }
 
@@ -206,10 +210,15 @@ namespace vcs::coop
         float heading = 0;
         uint16_t flags = 0;
         float vel[3] = {0, 0, 0}; // metres per second (quantized on the wire, see quantizeVelocity)
+        uint16_t aux = 0;  // kind 1: the vehicle the ped is seated in (its raw pool handle; 0 on foot) - update 12:
+                           //          the other side seats them in the car instead of a ghost car driving itself.
+                           //          flags bit 0 = seated, bit 1 = at the wheel.
+                           // kind 2: the vehicle's health (1000 new, 0 = leave it alone) - one dent shown on both
+                           //         sides, the gates only one of them has stop counting twice.
     };
 
     // Bytes one EntityRecord takes on the wire (the Snapshot's budget is computed from it).
-    constexpr size_t kEntityRecordBytes = 2 + 1 + 2 + 12 + 4 + 2 + 6;
+    constexpr size_t kEntityRecordBytes = 2 + 1 + 2 + 12 + 4 + 2 + 6 + 2;
 
     inline void encode(Writer &w, const EntityRecord &e)
     {
@@ -222,6 +231,7 @@ namespace vcs::coop
         w.u16(e.flags);
         for (float f : e.vel)
             w.i16(quantizeVelocity(f));
+        w.u16(e.aux);
     }
 
     inline bool decode(Reader &r, EntityRecord &e)
@@ -235,6 +245,7 @@ namespace vcs::coop
         e.flags = r.u16();
         for (float &f : e.vel)
             f = dequantizeVelocity(r.i16());
+        e.aux = r.u16();
         return r.ok();
     }
 
@@ -292,7 +303,8 @@ namespace vcs::coop
     {
         uint32_t tick = 0;          // the host's frame counter
         uint32_t sentMs = 0;        // the host's clock (ms) when sent: every record is drawn by it (coop_logic.h)
-        uint8_t guestHealth = 100;  // the guest's puppet ped on the host (the host's world is the truth)
+        uint8_t guestHealth = 100;  // the guest's puppet ped on the host - which is the guest's own reported health
+                                    // now (update 12: each side owns its health, the copy follows the report)
         uint16_t clockMinutes = 0;  // hours * 60 + minutes of the host's clock (game-internals.md 12: 0x4CD148)
         std::vector<EntityRecord> entities; // nearest first, up to the packet's budget
         bool hasWeather = false;    // update 9, appended after the records
