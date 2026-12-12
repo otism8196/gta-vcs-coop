@@ -164,8 +164,8 @@ namespace vcs::coop
         static float rdf(const uint8_t *ram, uint32_t a);
         static void wr32(uint8_t *ram, uint32_t a, uint32_t v);
         static void wr16(uint8_t *ram, uint32_t a, uint16_t v);
-        static void wrf(uint8_t *ram, uint32_t a, float v);
         static void wr8(uint8_t *ram, uint32_t a, uint8_t v);
+        static void wrf(uint8_t *ram, uint32_t a, float v);
         static uint32_t poolOf(const uint8_t *ram, uint32_t poolPtr, uint32_t &entries, uint32_t &flags, uint32_t &size);
         static bool handleToEntity(const uint8_t *ram, uint32_t poolPtr, uint32_t entrySize, uint16_t handle, uint32_t &entity);
         static uint16_t entityToHandle(const uint8_t *ram, uint32_t poolPtr, uint32_t entrySize, uint32_t entity);
@@ -370,8 +370,8 @@ namespace vcs::coop
 
         Snapshot m_lastSnapshot;
         std::vector<Puppet> m_puppets;
-        float m_guestHealth = 100.0f;
-        double m_deadSince = -1.0, m_healthIgnoreUntil = -1.0;
+        float m_guestHealth = 100.0f;   // the host's copy of our health (the diag line shows it; it follows our reports)
+        double m_deadSince = -1.0;     // update 12: our own death, locally - the respawn comes 2 s after it
         uint16_t m_drivingNetId = 0; // the host entity whose wheel we hold (0 on foot, 0xFFFF own car)
         bool m_visitorArmed = false;
         double m_playerSince = -1.0;
@@ -380,6 +380,9 @@ namespace vcs::coop
         double m_lastRecoverAt = -100.0;               // guest: the last revive + warp
         double m_remoteDeadSince = -1.0;               // host: the guest's puppet has been dead since
         uint32_t m_weaponState[10] = {};
+        bool m_copsWereOut = false;                     // update 12: the guest's spawners are open while anyone is wanted
+        double m_peerReviveLoggedAt = -1.0;             // our copy of them stood back up (throttled)
+        double m_peerHealLoggedAt = -1.0;               // they healed, our copy followed (throttled)
         bool m_outfitsWritten = false;
         uint8_t *m_frameRam = nullptr;
 
