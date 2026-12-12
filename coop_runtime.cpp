@@ -766,6 +766,7 @@ namespace vcs::coop
     void Runtime::wr32(uint8_t *ram, uint32_t a, uint32_t v) { std::memcpy(ram + (a & kRamMask), &v, 4); }
     void Runtime::wr16(uint8_t *ram, uint32_t a, uint16_t v) { std::memcpy(ram + (a & kRamMask), &v, 2); }
     void Runtime::wrf(uint8_t *ram, uint32_t a, float v) { std::memcpy(ram + (a & kRamMask), &v, 4); }
+    void Runtime::wr8(uint8_t *ram, uint32_t a, uint8_t v) { ram[(a & kRamMask)] = v; }
 
     uint32_t Runtime::poolOf(const uint8_t *ram, uint32_t poolPtr, uint32_t &entries, uint32_t &flags, uint32_t &size)
     {
@@ -2390,7 +2391,7 @@ namespace vcs::coop
                 // taking damage from the host's world even after healing.
                 if (m_peerState.health > health + 0.5f)
                 {
-                    wrf(ram, entity + kPedHealth, static_cast<float>(m_peerState.health));
+                    wrf(const_cast<uint8_t*>(ram), entity + kPedHealth, static_cast<float>(m_peerState.health));
                     health = static_cast<float>(m_peerState.health);
                 }
                 snap.guestHealth = static_cast<uint8_t>(std::max(0.0f, std::min(100.0f, health)));
