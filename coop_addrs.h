@@ -27,7 +27,7 @@ namespace vcs::coop
                                                        // the co-op clears it - the world runs while the menu is up
     constexpr uint32_t kWantedGlobal = 0x004CD118u;    // the wanted level 0..6 (game-internals 716: set from the player's zone)
     constexpr uint32_t kStreaming = 0x00489FF8u;       // -> CStreaming; +200 -> per-model info (0x18, +0xC: 1 loaded)
-    constexpr uint32_t kOpcodeTable = 0x004BEAF0u;     // 1381 entries of 8: {s16, u16, u32 handler} (11b)
+    constexpr uint32_t kOpcodeTable = 0x004BEAF0u;     // 1381 entries of 8: {s16, u16 valid, u32 handler} (11b)
     constexpr uint32_t kOpcodeCount = 1381;
     constexpr uint32_t kModelInfos = 0x00486518u;      // -> CModelInfo::ms_modelInfoPtrs (12)
     constexpr uint32_t kTextTable = 0x0048A2A0u;       // -> -> {entries, count, ...} (12: names)
@@ -57,6 +57,11 @@ namespace vcs::coop
     constexpr uint32_t kEntMoveSpeed = 0x140u;
     constexpr uint32_t kCurrArea = 0x00489F7Cu;
     // CWeather (game-internals.md: "CWeather::Update FUN_003E3720", the rain notes)
+    // CVehicle's occupants (game-internals.md: "the vehicle has a driver (+0x384)"; the passenger pointers follow
+    // it, as in VC - the range is searched, so their exact count does not matter)
+    constexpr uint32_t kCarDriver = 0x384u;
+    constexpr uint32_t kCarPassengers = 0x388u;
+    constexpr uint32_t kCarPassengerSlots = 8u;
     constexpr uint32_t kWeatherOld = 0x004CD29Eu;    // s16
     constexpr uint32_t kWeatherNew = 0x004CD2A0u;    // s16
     constexpr uint32_t kWeatherInterp = 0x004CD2F0u; // float 0..1

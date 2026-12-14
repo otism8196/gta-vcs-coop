@@ -26,7 +26,8 @@
 
 namespace vcs::coop
 {
-    constexpr uint8_t kProtocolVersion = 4; // update 12: PlayerState carries wanted + car health, records carry seat / health
+    constexpr uint8_t kProtocolVersion = 6; // update 20: the full vehicle rotation (PlayerState's and EntityRecord's
+                                            // quaternion - a flip is a flip on both sides now); update 13: HitEvent
     constexpr uint16_t kDefaultPort = 47020;
     // One UDP datagram without fragmentation on a typical path. sa-coop's authors found that large datagrams are what VPNs,
     // mobile links and some routers drop, and that a reliable packet that never gets through ends the connection: 1200 bytes
@@ -42,7 +43,7 @@ namespace vcs::coop
 
     // The co-op's own code version, logged at start and carried by the Join (the protocol version above): a player
     // running an older game build sees a clean refusal instead of silently broken sync (coop_runtime.cpp logs it).
-    constexpr uint32_t kCoopCodeVersion = 12; // the update number: the log's banner names it, so a log says what built it
+    constexpr uint32_t kCoopCodeVersion = 20; // the update number: the log's banner names it, so a log says what built it
 
     struct Callbacks
     {
@@ -71,7 +72,7 @@ namespace vcs::coop
         enum class State
         {
             Idle,
-            Listening,  // host, waiting for the guest
+            Listening,  // host, waiting for a guest
             Connecting, // guest, Join sent
             Connected,
             Failed, // join refused or timed out (reason from onDisconnected, failReason())
