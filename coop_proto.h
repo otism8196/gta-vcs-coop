@@ -5,8 +5,10 @@
 // covers it without the game.
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -98,6 +100,244 @@ namespace vcs::coop
         bool m_ok = true;
     };
 
+    // ---- a vehicle's full orientation (update 20) ------------------------------------------------------------------
+    //
+    // A car in the air is more than a heading: it pitches over crests, rolls into banks, flips on its roof. The old
+    // protocol carried only the heading, so a car that rolled on the host stood flat on the guest - stunts looked
+    // wrong on one side of the link or the other. The full orientation now travels the wire the way SA:MP carried a
+    // car's rotation: as a quaternion, interpolated between the two states around the drawn moment (slerp), and
+    // written into the entity's matrix as the right / forward / up rows - so what one side sees in the air, the
+    // other sees exactly.
+    //
+    // Convention, from the game's own rows (game-internals.md 12): a heading-0 entity stores right (-1, 0, 0),
+    // forward (0, 1, 0), up (0, 0, 1) - and those three obey forward x right = up, right x up = forward, up x
+    // forward = right: read as the triple (forward, right, up) the basis is right-handed, so a plain rotation
+    // carries it with no reflection smuggled in. quatToAxes(quatFromAxes(...)) hands the rows back to within the
+    // float rounding (the logic tests check it), and a read that is not an orthonormal rotation (a matrix the game
+    // left half-made) is straightened by the cross products as it is packed.
+    // A quaternion is q[0]=w, q[1]=x, q[2]=y, q[3]=z; all-zero means "no full orientation" (a ped on foot, an older
+    // sender's record): the heading is all there is then, as it always was.
+
+    inline bool quatSane(const float q[4])
+    {
+        for (int i = 0; i < 4; ++i)
+            if (!std::isfinite(q[i]))
+                return false;
+        const float n2 = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+        return n2 > 0.25f && n2 < 4.0f;
+    }
+
+    inline void quatCopy(float out[4], const float in[4])
+    {
+        for (int i = 0; i < 4; ++i)
+            out[i] = in[i];
+    }
+
+    // The entity's matrix rows -> a quaternion. The rows are straightened into an exact rotation first (forward
+    // normalised, right made orthogonal to it, up as their cross), so whatever the game left in them, what comes
+    // back out of quatToAxes is a proper orthonormal frame of the same shape.
+    inline void quatFromAxes(const float rightIn[3], const float fwdIn[3], const float upIn[3], float q[4])
+    {
+        (void)upIn;
+        float f[3] = {fwdIn[0], fwdIn[1], fwdIn[2]};
+        float fl = std::sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+        if (!(fl > 0.00001f))
+        {
+            for (int i = 0; i < 4; ++i) // no forward row at all (all zero, NaN): no rotation, not a made-up one
+                q[i] = 0.0f;
+            return;
+        }
+        for (int i = 0; i < 3; ++i)
+            f[i] /= fl;
+        float r[3] = {rightIn[0], rightIn[1], rightIn[2]};
+        const float fdotr = f[0] * r[0] + f[1] * r[1] + f[2] * r[2];
+        for (int i = 0; i < 3; ++i)
+            r[i] -= fdotr * f[i];
+        float rl = std::sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+        if (!(rl > 0.00001f))
+            rl = 1.0f;
+        for (int i = 0; i < 3; ++i)
+            r[i] /= rl;
+        const float u[3] = {f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]};
+        // Shepperd's method on the rows (forward, right, up) - the right-handed order above.
+        const float m[3][3] = {{f[0], f[1], f[2]}, {r[0], r[1], r[2]}, {u[0], u[1], u[2]}};
+        const float trace = m[0][0] + m[1][1] + m[2][2];
+        if (trace > 0.0f)
+        {
+            const float s = std::sqrt(trace + 1.0f) * 2.0f;
+            q[0] = 0.25f * s;
+            q[1] = (m[2][1] - m[1][2]) / s;
+            q[2] = (m[0][2] - m[2][0]) / s;
+            q[3] = (m[1][0] - m[0][1]) / s;
+        }
+        else if (m[0][0] > m[1][1] && m[0][0] > m[2][2])
+        {
+            const float s = std::sqrt(1.0f + m[0][0] - m[1][1] - m[2][2]) * 2.0f;
+            q[0] = (m[2][1] - m[1][2]) / s;
+            q[1] = 0.25f * s;
+            q[2] = (m[0][1] + m[1][0]) / s;
+            q[3] = (m[0][2] + m[2][0]) / s;
+        }
+        else if (m[1][1] > m[2][2])
+        {
+            const float s = std::sqrt(1.0f + m[1][1] - m[0][0] - m[2][2]) * 2.0f;
+            q[0] = (m[0][2] - m[2][0]) / s;
+            q[1] = (m[0][1] + m[1][0]) / s;
+            q[2] = 0.25f * s;
+            q[3] = (m[1][2] + m[2][1]) / s;
+        }
+        else
+        {
+            const float s = std::sqrt(1.0f + m[2][2] - m[0][0] - m[1][1]) * 2.0f;
+            q[0] = (m[1][0] - m[0][1]) / s;
+            q[1] = (m[0][2] + m[2][0]) / s;
+            q[2] = (m[1][2] + m[2][1]) / s;
+            q[3] = 0.25f * s;
+        }
+        const float n = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+        if (n > 0.00001f && std::isfinite(n))
+            for (int i = 0; i < 4; ++i)
+                q[i] /= n;
+        else
+            for (int i = 0; i < 4; ++i)
+                q[i] = 0.0f;
+    }
+
+    // The quaternion -> the entity's matrix rows (right / forward / up), an exact orthonormal frame.
+    inline void quatToAxes(const float qIn[4], float right[3], float fwd[3], float up[3])
+    {
+        float q[4];
+        quatCopy(q, qIn);
+        const float n = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+        if (!(n > 0.00001f) || !std::isfinite(n))
+        {
+            fwd[0] = 0.0f; fwd[1] = 1.0f; fwd[2] = 0.0f;
+            right[0] = -1.0f; right[1] = 0.0f; right[2] = 0.0f;
+            up[0] = 0.0f; up[1] = 0.0f; up[2] = 1.0f;
+            return;
+        }
+        for (int i = 0; i < 4; ++i)
+            q[i] /= n;
+        const float w = q[0], x = q[1], y = q[2], z = q[3];
+        // the exact inverse of the packing above (the logic tests round-trip it): the rows (forward, right, up) of
+        // the rotation the quaternion is - m01 = 2(xy - wz) and its mirrors, the convention Shepperd's read assumes
+        fwd[0] = 1.0f - 2.0f * (y * y + z * z);
+        fwd[1] = 2.0f * (x * y - w * z);
+        fwd[2] = 2.0f * (x * z + w * y);
+        right[0] = 2.0f * (x * y + w * z);
+        right[1] = 1.0f - 2.0f * (x * x + z * z);
+        right[2] = 2.0f * (y * z - w * x);
+        up[0] = 2.0f * (x * z - w * y);
+        up[1] = 2.0f * (y * z + w * x);
+        up[2] = 1.0f - 2.0f * (x * x + y * y);
+    }
+
+    inline void quatSlerp(const float aIn[4], const float bIn[4], float u, float out[4])
+    {
+        if (!quatSane(aIn) || !quatSane(bIn))
+        {
+            if (quatSane(bIn))
+                quatCopy(out, bIn);
+            else if (quatSane(aIn))
+                quatCopy(out, aIn);
+            else
+                for (int i = 0; i < 4; ++i)
+                    out[i] = 0.0f;
+            return;
+        }
+        float b[4];
+        quatCopy(b, bIn);
+        float dot = aIn[0] * b[0] + aIn[1] * b[1] + aIn[2] * b[2] + aIn[3] * b[3];
+        if (dot < 0.0f) // the two sit on opposite sides of the sphere: the long way round is never the one to draw
+        {
+            for (int i = 0; i < 4; ++i)
+                b[i] = -b[i];
+            dot = -dot;
+        }
+        if (dot > 0.9995f) // nearly the same rotation: a straight line between, normalised
+        {
+            float l[4];
+            for (int i = 0; i < 4; ++i)
+                l[i] = aIn[i] + (b[i] - aIn[i]) * u;
+            const float n = std::sqrt(l[0] * l[0] + l[1] * l[1] + l[2] * l[2] + l[3] * l[3]);
+            if (n > 0.00001f && std::isfinite(n))
+                for (int i = 0; i < 4; ++i)
+                    out[i] = l[i] / n;
+            else
+                quatCopy(out, aIn);
+            return;
+        }
+        const float theta = std::acos(std::max(-1.0f, std::min(1.0f, dot)));
+        const float s = std::sin(theta);
+        const float wa = std::sin((1.0f - u) * theta) / s, wb = std::sin(u * theta) / s;
+        for (int i = 0; i < 4; ++i)
+            out[i] = aIn[i] * wa + b[i] * wb;
+    }
+
+    // Update 20, the record's packing: a quaternion costs 6 bytes on the wire, not 16 - the largest component is
+    // left out (which one: 2 bits in the record's flags) and the other three as signed 1/32767ths; the left-out one
+    // comes back as +sqrt(1 - sum), so the sender makes it positive first (q and -q are the same rotation).
+    inline bool packQuat(const float qIn[4], int16_t out[3], uint16_t &omitted)
+    {
+        if (!quatSane(qIn))
+            return false;
+        float q[4];
+        quatCopy(q, qIn);
+        const float n = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+        for (int i = 0; i < 4; ++i)
+            q[i] /= n;
+        omitted = 0;
+        for (uint16_t i = 1; i < 4; ++i)
+            if (std::fabs(q[i]) > std::fabs(q[omitted]))
+                omitted = i;
+        if (q[omitted] < 0.0f) // the same rotation the short way: the kept-in component always reconstructs >= 0
+            for (int i = 0; i < 4; ++i)
+                q[i] = -q[i];
+        int k = 0;
+        for (uint16_t i = 0; i < 4; ++i)
+            if (i != omitted)
+            {
+                float v = q[i] * 32767.0f;
+                if (v > 32766.5f)
+                    v = 32766.5f;
+                if (v < -32766.5f)
+                    v = -32766.5f;
+                out[k++] = static_cast<int16_t>(v < 0.0f ? v - 0.5f : v + 0.5f);
+            }
+        return true;
+    }
+
+    inline void unpackQuat(const int16_t in[3], uint16_t omitted, float q[4])
+    {
+        float kept[3] = {static_cast<float>(in[0]) / 32767.0f, static_cast<float>(in[1]) / 32767.0f,
+                         static_cast<float>(in[2]) / 32767.0f};
+        float sum = 0.0f;
+        for (int i = 0; i < 3; ++i)
+            sum += kept[i] * kept[i];
+        q[omitted] = std::sqrt(std::max(0.0f, 1.0f - sum));
+        int k = 0;
+        for (uint16_t i = 0; i < 4; ++i)
+            if (i != omitted)
+                q[i] = kept[k++];
+        if (!quatSane(q)) // garbage on the wire: none rather than a broken matrix
+            for (int i = 0; i < 4; ++i)
+                q[i] = 0.0f;
+    }
+
+    // Where a smoothed puppet turns toward its target's orientation (no track yet): the same ease as smooth().
+    inline void smoothRot(float cur[4], const float target[4], float dt)
+    {
+        if (!quatSane(target))
+            return; // nothing to turn toward: the heading is all we have
+        if (!quatSane(cur))
+        {
+            quatCopy(cur, target);
+            return;
+        }
+        const float k = dt > 0.0f ? (1.0f - std::exp(-dt * 12.0f)) : 1.0f;
+        quatSlerp(cur, target, k, cur);
+    }
+
     // ---- Application messages: the first byte of every message handed to Session::send* -------------------------
 
     enum class AppMsg : uint8_t
@@ -111,6 +351,9 @@ namespace vcs::coop
         Resync = 6,        // reliable, host -> guest: the host's world was rebuilt (a save load, a death) - start over
         CutsceneOps = 7,  // reliable, host -> guest: the cutscene opcode numbers the host read out of its own game
         ObjectiveText = 8, // reliable, host -> guest: a mission text command the host's game ran, re-run by the guest
+        HitEvent = 9,      // RELIABLE, both ways (update 13): "your copy took this much damage from my gun in MY world" - what the shooter's own
+                           // game saw hit, sent to the player it hit (their health is theirs)
+        Cheat = 10,        // RELIABLE, guest -> host (update 18): a cheat that changes the world, which is the host's
     };
 
     // The most arguments any synchronised text command takes (PRINT_WITH_6_NUMBERS: the key and eight ints).
@@ -138,6 +381,11 @@ namespace vcs::coop
         uint8_t wantedLevel = 0; // the sender's wanted level 0..6 (game-internals.md 716: the global at 0x4CD118)
         uint16_t carHealth = 0; // the health of the vehicle the sender DRIVES (1000 new), 0 when not driving / unknown:
                                 // the driver's side owns the car they drive - its dents are theirs to report (update 12)
+        float rot[4] = {0, 0, 0, 0}; // update 20: the FULL orientation of the body the sender is in while driving or
+                                     // riding (the quaternion of its right / forward / up rows, coop_logic.h); all-zero
+                                     // on foot: a walking ped never leaves the ground it stands on, its heading is its
+                                     // whole turn. SA:MP carried a car's rotation this way - without it a car that flips
+                                     // on one side stands flat on the other, and a stunt is only a stunt for one player.
     };
 
     inline void encode(std::vector<uint8_t> &out, const PlayerState &s)
@@ -160,6 +408,8 @@ namespace vcs::coop
         w.u8(s.area);
         w.u8(s.wantedLevel);
         w.u16(s.carHealth);
+        for (float f : s.rot) // update 20: appended - an older reader stops before it, a newer one needs it
+            w.f32(f);
     }
 
     // `r` is positioned after the AppMsg byte.
@@ -181,6 +431,8 @@ namespace vcs::coop
         s.area = r.u8();
         s.wantedLevel = r.u8();
         s.carHealth = r.u16();
+        for (float &f : s.rot)
+            f = r.f32(); // update 20: all-zero when the sender was on foot
         return r.ok();
     }
 
@@ -215,23 +467,42 @@ namespace vcs::coop
                            //          flags bit 0 = seated, bit 1 = at the wheel.
                            // kind 2: the vehicle's health (1000 new, 0 = leave it alone) - one dent shown on both
                            //         sides, the gates only one of them has stop counting twice.
+        float rot[4] = {0, 0, 0, 0}; // update 20, kind 2 only: the vehicle's full orientation (all-zero: none - a
+                                    // ped, or an older sender). Carried packed: flags bit 14 says it is there, and
+                                    // 3 signed 16-bit words follow aux (packQuat, above).
     };
 
-    // Bytes one EntityRecord takes on the wire (the Snapshot's budget is computed from it).
-    constexpr size_t kEntityRecordBytes = 2 + 1 + 2 + 12 + 4 + 2 + 6 + 2;
+    // Bytes one EntityRecord takes on the wire (the Snapshot's budget is computed from it): 31 as before, plus 6
+    // more on the one update-20 records that carry a rotation - a vehicle (flags bit 14). The budget counts the worst
+    // case, so a mixed snapshot of peds and cars still fits the datagram.
+    constexpr size_t kEntityRecordBytes = 2 + 1 + 2 + 12 + 4 + 2 + 6 + 2 + 6;
+
+    // update 20: EntityRecord.flags, the vehicle-rotation bits (kind 2 only; a ped record never sets them)
+    constexpr uint16_t kRecFlagRotation = 0x4000u; // the record carries a packed quaternion
+    constexpr uint16_t kRecRotationOmitShift = 12u; // bits 12..13: which of the four components was left out
+    constexpr uint16_t kRecRotationOmitMask = 0x3000u;
 
     inline void encode(Writer &w, const EntityRecord &e)
     {
+        uint16_t flags = e.flags;
+        int16_t packed[3] = {0, 0, 0};
+        uint16_t omitted = 0;
+        if (e.kind == 2 && packQuat(e.rot, packed, omitted))
+            flags = static_cast<uint16_t>(flags | kRecFlagRotation
+                | (omitted << kRecRotationOmitShift));
         w.u16(e.netId);
         w.u8(e.kind);
         w.u16(e.model);
         for (float f : e.pos)
             w.f32(f);
         w.f32(e.heading);
-        w.u16(e.flags);
+        w.u16(flags);
         for (float f : e.vel)
             w.i16(quantizeVelocity(f));
         w.u16(e.aux);
+        if (flags & kRecFlagRotation)
+            for (int16_t v : packed)
+                w.i16(v);
     }
 
     inline bool decode(Reader &r, EntityRecord &e)
@@ -246,6 +517,17 @@ namespace vcs::coop
         for (float &f : e.vel)
             f = dequantizeVelocity(r.i16());
         e.aux = r.u16();
+        for (float &f : e.rot)
+            f = 0.0f;
+        if (e.flags & kRecFlagRotation) // update 20: a vehicle's packed orientation, and nothing for a ped
+        {
+            const uint16_t omitted = (e.flags & kRecRotationOmitMask) >> kRecRotationOmitShift;
+            int16_t packed[3] = {0, 0, 0};
+            for (int16_t &v : packed)
+                v = r.i16();
+            if (e.kind == 2 && omitted < 4)
+                unpackQuat(packed, omitted, e.rot);
+        }
         return r.ok();
     }
 
@@ -402,6 +684,35 @@ namespace vcs::coop
             t.args[i] = static_cast<int32_t>(r.u32());
         return r.ok();
     }
+
+    // Update 13: the shooter's own game hit the other player's copy (the one our world shows of them) - the damage it
+    // took there, in health points, is sent to the player it belongs to. What you see hit is what hurts: the game's own
+    // bullet test (auto-aim, free aim, any weapon) instead of a ray the other side has to guess.
+    struct HitEvent
+    {
+        uint32_t tick = 0;
+        uint8_t damage = 0; // health points, 1..100
+        uint8_t weapon = 0;
+    };
+
+    inline void encode(std::vector<uint8_t> &out, const HitEvent &h)
+    {
+        Writer w(out);
+        w.u8(static_cast<uint8_t>(AppMsg::HitEvent));
+        w.u32(h.tick);
+        w.u8(h.damage);
+        w.u8(h.weapon);
+    }
+
+    inline bool decode(Reader &r, HitEvent &h)
+    {
+        h.tick = r.u32();
+        h.damage = r.u8();
+        h.weapon = r.u8();
+        return r.ok();
+    }
+
+    enum : uint8_t { kCheatTime = 1, kCheatWeather, kCheatFreezeTime, kCheatSpeed, kCheatWanted };
 
     // The guest fired a gun: the host runs the shot through its own world (it owns the peds and the damage).
     struct ShotEvent

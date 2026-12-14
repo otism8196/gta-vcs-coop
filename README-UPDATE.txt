@@ -45,7 +45,7 @@ New in update 19 (built on update 18)
   THE LINK "STUCK ON THIN LTO". Nothing in update 18's code can stall it (its co-op files compile in seconds); the link is
   where the whole game is optimised and compiled, normally the longest step, and it is easy to run a machine out of
   memory there (the job count was one per 2 GB; each job of the generated game needs more). Now: one ThinLTO job per
-  3 GB (set at every configure), and the link's cache keeps 6 GB for  30 days (720h) instead of 1 GB for 3 days, so a later update
+  3 GB (set at every configure), and the link's cache keeps 6 GB for 30 days (720h) instead of 1 GB for 3 days, so a later update
   only re-optimises what changed. If it still looks stuck: open a system monitor - ld.lld / clang busy means it is
   working (the first LTO link of a new tree can take well over half an hour on a small machine); swap in use or an idle
   link means out of memory: close other programs, or build without LTO:    python tools/build.py --quick
