@@ -72,7 +72,7 @@ namespace vcs::coop
         enum class State
         {
             Idle,
-            Listening,  // host, waiting for a guest
+            Listening,  // host, waiting for the guest
             Connecting, // guest, Join sent
             Connected,
             Failed, // join refused or timed out (reason from onDisconnected, failReason())

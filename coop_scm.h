@@ -3,7 +3,7 @@
 // they do is what the game's scripts would do. Kept free of game headers: tests build it without the game.
 //
 // Opcode numbers: every one below was verified in the running game by the trainer (docs/TRAINER.md,
-// game-internals.md 11e / 11h), except the three cutscene commands, whose numbers are
+// game-internals.md 11e) or the mission script fixes (11h), except the three cutscene commands, whose numbers are
 // looked up at run time by scanning the game's opcode handler table (coop_addrs.h, coop_runtime.cpp) - the game
 // itself is the authority for those, not a constant here.
 #pragma once
