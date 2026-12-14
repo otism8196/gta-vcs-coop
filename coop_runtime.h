@@ -333,7 +333,7 @@ namespace vcs::coop
         void writeOutfitsList(uint8_t *ram);
 
         // ---- both, every frame ------------------------------------------------------------------------------------------
-        void noPause(uint8_t *ram);                 // the pause menu's pause off: the world runs while the menu is up
+        void noPause(uint8_t *ram);                 // the pause menu's pause off: the world runs while it is up
         void bootFlow(uint8_t *ram, double now);    // the opening sequence's cutscenes cut, until the game is the player's
         void watchPlayerOutfit(const uint8_t *ram); // the player's model changes: outfit list entries
         bool playerControllable(const uint8_t *ram) const;
