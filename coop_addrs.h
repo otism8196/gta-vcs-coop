@@ -27,7 +27,7 @@ namespace vcs::coop
                                                        // the co-op clears it - the world runs while the menu is up
     constexpr uint32_t kWantedGlobal = 0x004CD118u;    // the wanted level 0..6 (game-internals 716: set from the player's zone)
     constexpr uint32_t kStreaming = 0x00489FF8u;       // -> CStreaming; +200 -> per-model info (0x18, +0xC: 1 loaded)
-    constexpr uint32_t kOpcodeTable = 0x004BEAF0u;     // 1381 entries of 8: {s16, u16 valid, u32 handler} (11b)
+    constexpr uint32_t kOpcodeTable = 0x004BEAF0u;     // 1381 entries of 8: {s16, u16, u32 handler} (11b)
     constexpr uint32_t kOpcodeCount = 1381;
     constexpr uint32_t kModelInfos = 0x00486518u;      // -> CModelInfo::ms_modelInfoPtrs (12)
     constexpr uint32_t kTextTable = 0x0048A2A0u;       // -> -> {entries, count, ...} (12: names)
