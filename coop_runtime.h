@@ -333,7 +333,7 @@ namespace vcs::coop
         void writeOutfitsList(uint8_t *ram);
 
         // ---- both, every frame ------------------------------------------------------------------------------------------
-        void noPause(uint8_t *ram);                 // the pause menu's pause off: the world runs while it is up
+        void noPause(uint8_t *ram);                 // the pause menu's pause off: the world runs while the menu is up
         void bootFlow(uint8_t *ram, double now);    // the opening sequence's cutscenes cut, until the game is the player's
         void watchPlayerOutfit(const uint8_t *ram); // the player's model changes: outfit list entries
         bool playerControllable(const uint8_t *ram) const;
@@ -485,8 +485,8 @@ namespace vcs::coop
         std::vector<uint16_t> m_wornModels;       // what the player wore (in wear order, newest last)
         std::string m_lastOutfitsList;            // the last list handed to the launcher (writes only on change)
         double m_remoteCreateLoggedAt = -1.0;     // the remote player's create attempts, logged at most every 5 s
-        int m_remoteCreateFails = 0;              // the remote ped did not appear this many times: the fallback ped
-        bool m_readyLogged = false;               // the world is up and the player is in control (the lobby's Go)
+        int m_remoteCreateFails = 0;               // the remote ped did not appear this many times: the fallback ped
+        bool m_readyLogged = false;                // the world is up and the player is in control (the lobby's Go)
         // the guest's story-less world: the intro's fade undone, its own cutscenes cleared (the host's are ours)
         double m_storyFadeAt = -1.0;
         double m_storyCutAt = -1.0;
